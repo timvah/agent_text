@@ -8,21 +8,25 @@ Features:
 - Seamless mock/offline mode for testing and environments without active GPU TTS servers
 """
 
+import hashlib
+import io
 import json
 import logging
 import math
 import os
 import time
 from pathlib import Path
-from typing import List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import numpy as np
 import pyloudnorm as pyln
+import requests
 import soundfile as sf
 from pydantic import BaseModel, Field, field_validator
 
 from src.config_loader import AppSettings, load_settings
 from src.drafter import ChapterScript, ScriptSentence
+from src.sound_library import AcousticFilterEngine, ChapterSoundDesign, SoundLibrary
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +59,59 @@ class ChapterAudioManifest(BaseModel):
     sample_rate: int = Field(default=DEFAULT_SAMPLE_RATE, description="Master audio sample rate in Hz")
     target_lufs: float = Field(default=-14.0, description="Target LUFS loudness")
     clips: List[ClipMetadata] = Field(default_factory=list, description="List of per-clip metadata")
+
+
+def apply_tempo(
+    audio_data: np.ndarray, sr: int = DEFAULT_SAMPLE_RATE, tempo: float = 1.0
+) -> np.ndarray:
+    """Applies pitch-preserved FFmpeg atempo scaling when tempo != 1.0."""
+    if audio_data is None or len(audio_data) == 0 or abs(tempo - 1.0) < 1e-3:
+        return audio_data
+    try:
+        import subprocess
+
+        buf = io.BytesIO()
+        sf.write(buf, np.asarray(audio_data, dtype=np.float32), sr, format="WAV")
+        res = subprocess.run(
+            ["ffmpeg", "-y", "-f", "wav", "-i", "pipe:0", "-filter:a", f"atempo={tempo:.3f}", "-f", "wav", "pipe:1"],
+            input=buf.getvalue(),
+            capture_output=True,
+            check=True,
+        )
+        stretched, _ = sf.read(io.BytesIO(res.stdout), dtype="float32")
+        return stretched.astype(np.float32)
+    except Exception as exc:
+        logger.debug("Tempo stretch %.2f fallback (using raw tempo): %s", tempo, exc)
+        return audio_data
+
+
+def trim_edge_silence(
+    audio_data: np.ndarray,
+    sr: int = DEFAULT_SAMPLE_RATE,
+    threshold_db: float = -42.0,
+    pad_ms: int = 35,
+) -> np.ndarray:
+    """Trims dead leading/trailing silence hallucinated by TTS while keeping a short pad."""
+    if audio_data is None or len(audio_data) == 0:
+        return audio_data
+
+    audio = np.asarray(audio_data, dtype=np.float32)
+    mono = np.mean(np.abs(audio), axis=1) if audio.ndim == 2 else np.abs(audio)
+    peak = float(np.max(mono))
+    if peak <= 0.0:
+        return audio
+
+    thresh = min(10.0 ** (threshold_db / 20.0), peak * 0.05)
+    active = np.where(mono >= thresh)[0]
+    if len(active) == 0:
+        return audio
+
+    pad_samples = int(sr * (pad_ms / 1000.0))
+    start_idx = max(0, int(active[0]) - pad_samples)
+    end_idx = min(len(audio), int(active[-1]) + 1 + pad_samples)
+    if end_idx <= start_idx:
+        return audio
+    return audio[start_idx:end_idx].copy()
 
 
 def apply_edge_fades(
@@ -195,12 +252,133 @@ def check_qwen_tts_health(gradio_url: str, timeout: float = 2.5) -> bool:
             return False
 
 
+SPEAKER_PROSODY_PROFILES: Dict[str, Dict[str, Any]] = {
+    "character": {"tempo": 0.95, "tts_params": {}},
+    "character_male": {"tempo": 0.95, "tts_params": {}},
+    "engineer": {"tempo": 0.95, "tts_params": {}},
+    "romanov": {"tempo": 0.95, "tts_params": {}},
+    "witness": {"tempo": 0.95, "tts_params": {}},
+    "recorder": {"tempo": 0.95, "tts_params": {}},
+    "character_weary": {"tempo": 0.92, "tts_params": {"subtalker_temperature": 0.65}},
+    "character_tense": {"tempo": 0.92, "tts_params": {"subtalker_temperature": 0.65}},
+    "engineer_weary": {"tempo": 0.92, "tts_params": {"subtalker_temperature": 0.65}},
+    "character_shock": {
+        "tempo": 1.03,
+        "tts_params": {"temperature": 0.95, "subtalker_temperature": 0.95},
+    },
+    "engineer_shock": {
+        "tempo": 1.03,
+        "tts_params": {"temperature": 0.95, "subtalker_temperature": 0.95},
+    },
+    "character_radio": {"tempo": 0.97, "tts_params": {}},
+    # Radio already applies 0.90x pacing inside AcousticFilterEngine.apply_radio_filter
+    "radio": {"tempo": None, "tts_params": {}},
+    "dispatcher": {"tempo": None, "tts_params": {}},
+    "dispatcher_female": {"tempo": None, "tts_params": {}},
+    "archivist": {"tempo": None, "tts_params": {}},
+    "station": {"tempo": None, "tts_params": {}},
+}
+
+
+def get_speaker_prosody_profile(
+    speaker: Optional[str], settings: AppSettings
+) -> Tuple[Optional[float], Dict[str, Any]]:
+    """Returns (effective_tempo, tts_sampling_params) for a given speaker register."""
+    role = (speaker or "narrator").strip().lower()
+    if role in SPEAKER_PROSODY_PROFILES:
+        prof = SPEAKER_PROSODY_PROFILES[role]
+        return prof["tempo"], dict(prof.get("tts_params", {}))
+    return getattr(settings, "tts_tempo", 1.0), {}
+
+
+def resolve_speaker_voice(
+    speaker: Optional[str],
+    settings: AppSettings,
+    voices_dir: Optional[Path] = None,
+) -> Tuple[Path, str]:
+    """Resolves speaker role to the appropriate cloned voice sample and transcript with fallback."""
+    role = (speaker or "narrator").strip().lower()
+    v_dir = Path(voices_dir) if voices_dir is not None else Path("config/voices")
+
+    # Ordered fallback candidates per speaker register
+    candidate_map: Dict[str, Tuple[str, ...]] = {
+        "narrator": ("narrator",),
+        "character": ("engineer",),
+        "character_male": ("engineer",),
+        "character_radio": ("engineer",),
+        "engineer": ("engineer",),
+        "romanov": ("engineer",),
+        "witness": ("engineer",),
+        "recorder": ("engineer",),
+        "character_weary": ("engineer_weary", "engineer"),
+        "character_tense": ("engineer_weary", "engineer"),
+        "engineer_weary": ("engineer_weary", "engineer"),
+        "character_shock": ("engineer_shock", "engineer"),
+        "engineer_shock": ("engineer_shock", "engineer"),
+        "dispatcher": ("dispatcher",),
+        "dispatcher_female": ("dispatcher",),
+        "archivist": ("dispatcher",),
+        "radio": ("dispatcher",),
+        "station": ("dispatcher",),
+    }
+    candidates = candidate_map.get(role, (role,))
+
+    for voice_key in candidates:
+        cand_audio = v_dir / f"{voice_key}.wav"
+        cand_txt = v_dir / f"{voice_key}.txt"
+        if cand_audio.exists():
+            transcript = cand_txt.read_text(encoding="utf-8").strip() if cand_txt.exists() else ""
+            return cand_audio, transcript
+
+    # Fallback to default reference voice
+    ref_audio = settings.ref_voice_audio_path
+    ref_text = ""
+    if settings.ref_voice_transcript_path.exists():
+        ref_text = settings.ref_voice_transcript_path.read_text(encoding="utf-8").strip()
+    return ref_audio, ref_text
+
+
+def compute_clip_cache_key(
+    spoken_text: str,
+    speaker: str,
+    ref_audio_path: Path,
+    ref_text: str,
+    tempo: Optional[float],
+    tts_params: Dict[str, Any],
+    fade_ms: int,
+    is_mock: bool,
+) -> str:
+    """Computes a deterministic SHA-256 cache key for a synthesized sentence clip."""
+    ref_exists = ref_audio_path is not None and Path(ref_audio_path).exists()
+    ref_resolved = str(Path(ref_audio_path).resolve()) if ref_exists else str(ref_audio_path)
+    ref_mtime = round(Path(ref_audio_path).stat().st_mtime, 3) if ref_exists else 0.0
+    payload = {
+        "spoken_text": spoken_text,
+        "speaker": speaker,
+        "ref_audio": ref_resolved,
+        "ref_mtime": ref_mtime,
+        "ref_text": ref_text,
+        "tempo": round(float(tempo), 4) if tempo is not None else None,
+        "tts_params": tts_params,
+        "fade_ms": int(fade_ms),
+        "mock": bool(is_mock),
+    }
+    encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
 class VoiceEngine:
     """Orchestrator for text-to-speech synthesis and chapter audio mastering."""
 
-    def __init__(self, settings: Optional[AppSettings] = None, mock: bool = False):
+    def __init__(
+        self,
+        settings: Optional[AppSettings] = None,
+        mock: bool = False,
+        allow_mock_fallback: bool = False,
+    ):
         self.settings = settings or load_settings()
         self.mock = mock
+        self.allow_mock_fallback = allow_mock_fallback
         self._gradio_client = None
 
     def _get_gradio_client(self):
@@ -220,6 +398,7 @@ class VoiceEngine:
         ref_audio_path: Optional[Path] = None,
         ref_transcript: Optional[str] = None,
         max_retries: int = 3,
+        use_cache: bool = True,
     ) -> ClipMetadata:
         """Synthesizes an individual sentence clip with anti-click fades and metadata tracking.
 
@@ -229,33 +408,111 @@ class VoiceEngine:
             ref_audio_path: Optional reference voice sample path.
             ref_transcript: Optional reference voice transcript.
             max_retries: Retry attempts on network/synthesis error.
+            use_cache: Reuse existing clip when content-hash sidecar matches.
 
         Returns:
             ClipMetadata containing exact duration and silence gap.
         """
         output_path.parent.mkdir(parents=True, exist_ok=True)
         sr = DEFAULT_SAMPLE_RATE
+        speaker_role = getattr(sentence, "speaker", "narrator") or "narrator"
+        role_norm = speaker_role.strip().lower()
 
-        if self.mock or not check_qwen_tts_health(self.settings.qwen_tts_gradio_url):
-            if not self.mock:
-                logger.info(
-                    "Qwen-TTS server at %s not reachable. Using fallback audio synthesis.",
-                    self.settings.qwen_tts_gradio_url,
+        if ref_audio_path is not None:
+            ref_audio = Path(ref_audio_path)
+            ref_text = ref_transcript or ""
+        else:
+            ref_audio, ref_text = resolve_speaker_voice(speaker_role, self.settings)
+
+        effective_tempo, tts_params = get_speaker_prosody_profile(role_norm, self.settings)
+        scene_group = getattr(sentence, "scene_group", None) or ""
+        if "_hook_" in str(scene_group) and (effective_tempo is None or effective_tempo < 1.04):
+            effective_tempo = 1.04
+        sidecar_path = output_path.with_suffix(".meta.json")
+
+        # Silent visual-only beats (e.g. hook_blackout / hook_timecard with empty spoken_text)
+        if not (sentence.spoken_text or "").strip():
+            silent_samples = max(1, int(round(0.01 * sr)))
+            sf.write(str(output_path), np.zeros(silent_samples, dtype=np.float32), sr, subtype="PCM_16")
+            return ClipMetadata(
+                sentence_index=sentence.sentence_index,
+                duration_seconds=0.01,
+                pause_after_seconds=max(0.0, float(sentence.pause_after_seconds) - 0.01),
+                audio_path=str(output_path),
+                sample_rate=sr,
+            )
+
+        expected_key = compute_clip_cache_key(
+            spoken_text=sentence.spoken_text,
+            speaker=role_norm,
+            ref_audio_path=ref_audio,
+            ref_text=ref_text,
+            tempo=effective_tempo,
+            tts_params=tts_params,
+            fade_ms=self.settings.tts_fade_ms,
+            is_mock=self.mock,
+        )
+
+        if use_cache and output_path.exists() and sidecar_path.exists():
+            try:
+                sidecar = json.loads(sidecar_path.read_text(encoding="utf-8"))
+                if sidecar.get("cache_key") == expected_key:
+                    info = sf.info(str(output_path))
+                    return ClipMetadata(
+                        sentence_index=sentence.sentence_index,
+                        duration_seconds=float(info.duration),
+                        pause_after_seconds=sentence.pause_after_seconds,
+                        audio_path=str(output_path),
+                        sample_rate=int(info.samplerate),
+                    )
+            except Exception as exc:
+                logger.debug("Cache sidecar read skipped for %s: %s", output_path.name, exc)
+
+        if self.mock:
+            used_mock = True
+            audio_data = generate_mock_speech(sentence.spoken_text, sr=sr)
+        elif not check_qwen_tts_health(self.settings.qwen_tts_gradio_url):
+            if not self.allow_mock_fallback:
+                raise RuntimeError(
+                    f"Qwen-TTS server at {self.settings.qwen_tts_gradio_url} is not reachable. "
+                    "Start scripts/tts_server.py on that port or run with --mock-tts."
                 )
+            logger.info(
+                "Qwen-TTS server at %s not reachable. Using fallback audio synthesis.",
+                self.settings.qwen_tts_gradio_url,
+            )
+            used_mock = True
             audio_data = generate_mock_speech(sentence.spoken_text, sr=sr)
         else:
-            ref_audio = ref_audio_path or self.settings.ref_voice_audio_path
-            ref_text = ref_transcript or ""
-            if not ref_text and self.settings.ref_voice_transcript_path.exists():
-                ref_text = self.settings.ref_voice_transcript_path.read_text(encoding="utf-8").strip()
-
+            used_mock = False
             last_err = None
             audio_data = None
 
+            payload: Dict[str, Any] = {
+                "text": sentence.spoken_text,
+                "ref_audio": str(ref_audio),
+                "ref_text": ref_text,
+                "language": "Russian",
+            }
+            payload.update({k: v for k, v in tts_params.items() if v is not None})
+
             for attempt in range(1, max_retries + 1):
                 try:
+                    # 1. Fast dedicated FastAPI endpoint attempt
+                    base_url = self.settings.qwen_tts_gradio_url.rstrip("/")
+                    resp = requests.post(
+                        f"{base_url}/synthesize",
+                        json=payload,
+                        timeout=120.0,
+                    )
+                    if resp.status_code == 200 and resp.headers.get("content-type", "").startswith("audio"):
+                        data, file_sr = sf.read(io.BytesIO(resp.content))
+                        sr = file_sr
+                        audio_data = data
+                        break
+
+                    # 2. Gradio client fallback
                     client = self._get_gradio_client()
-                    # Qwen-TTS gradio typically accepts (target_text, ref_audio, ref_text) or similar
                     result = client.predict(
                         sentence.spoken_text,
                         str(ref_audio),
@@ -288,20 +545,59 @@ class VoiceEngine:
                     time.sleep(wait_time)
 
             if audio_data is None:
+                if not self.allow_mock_fallback:
+                    raise RuntimeError(
+                        f"All {max_retries} Qwen-TTS synthesis attempts failed ({last_err})."
+                    )
                 logger.error(
                     "All %d synthesis attempts failed (%s). Falling back to synthetic speech.",
                     max_retries,
                     last_err,
                 )
                 audio_data = generate_mock_speech(sentence.spoken_text, sr=sr)
+                used_mock = True
+
+        # Trim dead leading/trailing TTS silence before applying persona floor/filter
+        trimmed_audio = trim_edge_silence(audio_data, sr=sr)
+
+        # Apply register-specific tempo scaling (bypassing global slow-down on shock/radio)
+        if effective_tempo is not None and abs(effective_tempo - 1.0) >= 1e-3:
+            trimmed_audio = apply_tempo(trimmed_audio, sr=sr, tempo=effective_tempo)
+
+        filtered_audio = AcousticFilterEngine.apply_speaker_filter(
+            trimmed_audio, speaker_role=speaker_role, sr=sr
+        )
 
         # Apply edge cosine conditioning
         conditioned_audio = apply_edge_fades(
-            audio_data, sr=sr, fade_ms=self.settings.tts_fade_ms
+            filtered_audio, sr=sr, fade_ms=self.settings.tts_fade_ms
         )
 
-        # Write clip WAV file
+        # Write clip WAV file and content-hash cache sidecar
         sf.write(str(output_path), conditioned_audio, sr, subtype="PCM_16")
+        actual_key = compute_clip_cache_key(
+            spoken_text=sentence.spoken_text,
+            speaker=role_norm,
+            ref_audio_path=ref_audio,
+            ref_text=ref_text,
+            tempo=effective_tempo,
+            tts_params=tts_params,
+            fade_ms=self.settings.tts_fade_ms,
+            is_mock=used_mock,
+        )
+        sidecar_path.write_text(
+            json.dumps(
+                {
+                    "cache_key": actual_key,
+                    "speaker": role_norm,
+                    "ref_audio": str(ref_audio),
+                    "tempo": effective_tempo,
+                    "mock": used_mock,
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
 
         # Compute exact duration
         duration = float(len(conditioned_audio)) / float(sr)
@@ -320,6 +616,7 @@ class VoiceEngine:
         output_dir: Path,
         ref_audio_path: Optional[Path] = None,
         ref_transcript: Optional[str] = None,
+        sound_design: Optional[ChapterSoundDesign] = None,
     ) -> ChapterAudioManifest:
         """Synthesizes all sentences in a chapter, concatenates with pauses, and masters audio.
 
@@ -328,11 +625,21 @@ class VoiceEngine:
             output_dir: Output directory for chapter audio (typically `chapters/chXX/audio`).
             ref_audio_path: Optional reference voice sample path.
             ref_transcript: Optional reference voice transcript.
+            sound_design: Optional ChapterSoundDesign with ambient bed and Foley cues.
 
         Returns:
             ChapterAudioManifest with master audio file and clip duration metadata.
         """
         output_dir.mkdir(parents=True, exist_ok=True)
+        if (
+            not self.mock
+            and not self.allow_mock_fallback
+            and not check_qwen_tts_health(self.settings.qwen_tts_gradio_url)
+        ):
+            raise RuntimeError(
+                f"Qwen-TTS server at {self.settings.qwen_tts_gradio_url} is not reachable. "
+                "Start scripts/tts_server.py on that port or run with --mock-tts."
+            )
         clips_dir = output_dir / "clips"
         clips_dir.mkdir(parents=True, exist_ok=True)
 
@@ -406,5 +713,47 @@ class VoiceEngine:
             total_duration,
             mastered_path,
         )
+
+        # Optional: Mix secondary audio (ambient bed + Foley cues) if sound_design provided
+        if sound_design and getattr(self.settings, "enable_sfx", True):
+            sound_lib = SoundLibrary(sfx_dir=getattr(self.settings, "sfx_dir", "assets/sfx"))
+            speech_intervals = []
+            curr_t = 0.0
+            blackout_windows: List[Tuple[float, float]] = []
+            for sent, m in zip(chapter_script.sentences, clip_manifests):
+                s_start = curr_t
+                s_end = curr_t + m.duration_seconds
+                speech_intervals.append((s_start, s_end))
+                beat_end = s_end + m.pause_after_seconds
+                fx_p = (sent.visual_params or {}).get("fx_profile") if getattr(sent, "visual_params", None) else None
+                if fx_p == "hook_blackout" or "_hook_blackout" in str(getattr(sent, "scene_group", "") or ""):
+                    blackout_windows.append((s_start, beat_end))
+                curr_t = beat_end
+
+            if blackout_windows and not sound_design.mute_windows:
+                sound_design.mute_windows = blackout_windows
+                if not sound_design.ambient_overrides and blackout_windows[0][0] > 0.5:
+                    sound_design.ambient_overrides = [
+                        {
+                            "start_seconds": 0.0,
+                            "end_seconds": blackout_windows[0][0],
+                            "track": "ambient/sub_drone_50hz_hum.wav",
+                            "volume_db": -16.0,
+                        }
+                    ]
+
+            sfx_mastered_path = output_dir / "audio_mastered_with_sfx.wav"
+            try:
+                sound_lib.mix_chapter(
+                    speech_audio_path=mastered_path,
+                    speech_intervals=speech_intervals,
+                    sound_design=sound_design,
+                    output_path=sfx_mastered_path,
+                    export_stems_dir=output_dir / "stems",
+                    speakers=[s.speaker for s in chapter_script.sentences],
+                )
+                logger.info("Secondary audio (SFX/Ambient) successfully mixed -> %s", sfx_mastered_path)
+            except Exception as exc:
+                logger.warning("Secondary audio mix failed (%s). Continuing with speech master.", exc)
 
         return manifest

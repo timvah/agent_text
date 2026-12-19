@@ -12,7 +12,7 @@ import logging
 import os
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Tuple
 from openai import OpenAI
 from pydantic import BaseModel, Field, field_validator
 
@@ -48,6 +48,54 @@ MOTION_NORMALIZATION_MAP = {
 }
 
 
+CHARACTER_SPEAKERS: Tuple[str, ...] = (
+    "character",
+    "character_weary",
+    "character_shock",
+    "character_radio",
+)
+VALID_SPEAKERS: Tuple[str, ...] = ("narrator", "radio", *CHARACTER_SPEAKERS)
+
+_CHARACTER_ALIASES: Tuple[str, ...] = (
+    *CHARACTER_SPEAKERS,
+    "character_male",
+    "character_tense",
+    "engineer",
+    "engineer_shock",
+    "engineer_weary",
+    "romanov",
+    "witness",
+    "recorder",
+)
+
+
+def is_character_speaker(speaker: Optional[str]) -> bool:
+    """Returns True for any protagonist/field-engineer speaker register."""
+    return (speaker or "").strip().lower() in _CHARACTER_ALIASES
+
+
+def normalize_speaker(speaker: Optional[str]) -> str:
+    """Normalizes a raw speaker role string into one of VALID_SPEAKERS."""
+    role = (speaker or "narrator").strip().lower()
+    if role in VALID_SPEAKERS:
+        return role
+    alias_map = {
+        "character_male": "character",
+        "engineer": "character",
+        "romanov": "character",
+        "witness": "character",
+        "recorder": "character",
+        "engineer_shock": "character_shock",
+        "engineer_weary": "character_weary",
+        "character_tense": "character_weary",
+        "dispatcher": "radio",
+        "dispatcher_female": "radio",
+        "archivist": "radio",
+        "station": "radio",
+    }
+    return alias_map.get(role, "narrator")
+
+
 def normalize_motion_type(val: str, index: int = 0) -> MotionType:
     """Normalizes an arbitrary camera motion string to one of the 4 supported motions."""
     if not val:
@@ -75,13 +123,32 @@ class ScriptSentence(BaseModel):
         ..., description="Phonetically and numerically normalized spoken text"
     )
     visual_query: str = Field(
-        ..., description="Concrete b-roll / image search query (3-6 words)"
+        default="", description="Optional visual plate/scene anchor query (grouped via scene_group)"
     )
     motion_type: MotionType = Field(
         default="zoom_in", description="Designated camera motion direction"
     )
     pause_after_seconds: float = Field(
         default=0.4, description="Silence pause after sentence in seconds"
+    )
+    speaker: str = Field(
+        default="narrator",
+        description=(
+            "Speaker persona: narrator, radio, character, character_weary, "
+            "character_shock, or character_radio"
+        ),
+    )
+    visual_mode: Optional[str] = Field(
+        default=None,
+        description="Visual mode: atmospheric_plate, topo_map, instrument, or dossier",
+    )
+    scene_group: Optional[str] = Field(
+        default=None,
+        description="Identifier grouping consecutive sentences into one sustained visual scene (15-35s)",
+    )
+    visual_params: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Optional structured parameters for procedural evidence/instrument rendering",
     )
 
     @field_validator("sentence_index")
@@ -116,13 +183,28 @@ class ChapterScript(BaseModel):
 DRAFTER_SYSTEM_PROMPT = """You are a master historical documentary scriptwriter and visual director.
 Your role is to expand chapter narrative beats into rich, immersive, documentary-grade narration.
 
-Narrative Guidelines:
-- High-register, engaging, rhythmically varied prose (avoid modern conversational clichés).
-- Craft self-contained, powerful sentences that build tension and curiosity.
-- Each sentence must be paired with:
-  1. A concrete, descriptive visual search query (3 to 6 words) optimized for stock video (Pexels/Pixabay) or historical archives. Focus on physical subjects, settings, actions, or historical artifacts (e.g., 'alexandria harbor ancient lighthouse ships', 'papyrus scroll library reading scholars'). Avoid abstract metaphors (e.g., 'symbol of knowledge' is bad).
-  2. A camera motion direction chosen from: 'zoom_in', 'zoom_out', 'pan_left_to_right', 'pan_right_to_left'. Vary motions dynamically across consecutive sentences.
-  3. A pause duration (typically 0.4 to 0.6 seconds) after each sentence.
+Narrative & Visual Guidelines:
+- High-register, engaging prose with varied documentary rhythm: mix short punchy lines (5-8 words) on action/tension, medium lines (9-13 words) for facts, and occasional flowing sentences (14-17 words) for landscape/atmosphere. Keep one clear thought per item (avoid >18-word multi-clause tangles, two sentences in one item, or modern conversational clichés).
+- Craft self-contained sentences that build tension and physical realism.
+- Assign each sentence a `speaker` role strictly from narrative context (never force lines into another role just to hit a quota):
+  - "narrator": objective documentary investigator (default for all third-person description, physics, scene-setting, and analytical deduction)
+  - "character": calm/dry first-person field engineer speech into the Legenda-404 tape recorder (routine measurements, wry understatement, sensory friction — NEVER robotic manual-reading like "I am now lowering the probe"; use natural spoken phrasing, self-corrections, and physical detail)
+  - "character_weary": quiet, cold, sleep-deprived late-night cabin confession or exhausted muttering into the tape (strictly max 3-6 lines per chapter)
+  - "character_shock": breathless alarm, sudden adrenaline, or sharp realization on physical spikes/discoveries (strictly max 2-4 lines per chapter; keep panic anchored in physical reality, never horror clichés; use short fragmented phrasing with 0.15-0.30s pauses)
+  - "character_radio": protagonist speaking into the Angara-1 shortwave microphone during exchanges with Base Sever-4
+  - "radio": incoming shortwave base dispatcher or archival transmission
+- Direct cohesive visual scenes lasting 12-32 seconds by grouping 2-6 consecutive sentences under a shared `scene_group` slug and assigning `visual_mode` from:
+  - "atmospheric_plate": environmental 35mm photography (landscape, exterior outpost, cabin interior)
+  - "topo_map": Genstab topographic map with bearings/coordinates
+  - "instrument": animated analog hardware ("barograph", "cassette_deck", "borehole_probe", "stopwatch", "radio_transceiver", "seismograph_n349")
+  - "dossier": archival logbook/form/schematic
+- You do NOT need a separate visual per sentence; keep `scene_group`, `visual_mode`, and `visual_params` consistent across all sentences in the same shot.
+- Cold-Open Hook (`*_hook_*`, first 15-20s): split urgent opening lines into short 1-4 word atomic `character_shock` / `narrator` beats with `0.10-0.25s` pauses, distinct `chXX_hook_*` `scene_group`s, and `visual_params.fx_profile` (`"hook_impact"`, `"hook_splice"`, `"hook_glitch_out"`), ending on a silent `0.7s` `"hook_blackout"` beat and a `2.2s` `"hook_timecard"` beat before the chapter's main timeline.
+- Provide:
+  1. `motion_type`: cycle across 'zoom_in', 'pan_left_to_right', 'zoom_out', 'pan_right_to_left' per scene_group.
+  2. `visual_params`: optional dict with `"subtype"` and `"atmosphere"` ("rain", "mist", "frost", "interior", "svema").
+  3. `visual_query`: optional short English anchor phrase only when starting a new scene_group.
+  4. `pause_after_seconds`: 0.3 to 0.7 seconds.
 
 Strict Requirement:
 Return ONLY a valid JSON object matching the requested schema. Do NOT include markdown code blocks, explanatory prose, or commentary.
@@ -148,8 +230,12 @@ Return a JSON object with this exact structure:
   "sentences": [
     {{
       "sentence_index": 0,
+      "speaker": "narrator",
       "raw_text": "<rich narrative sentence>",
-      "visual_query": "<concrete 3-6 word visual search query>",
+      "visual_mode": "atmospheric_plate",
+      "scene_group": "ch01_opening_landscape",
+      "visual_query": "<concrete 3-6 word English visual query>",
+      "visual_params": {{"subtype": "", "atmosphere": "mist"}},
       "motion_type": "zoom_in",
       "pause_after_seconds": 0.4
     }}
@@ -175,12 +261,20 @@ def draft_mock_chapter_script(
     sentences: List[ScriptSentence] = []
     motions: List[MotionType] = ["zoom_in", "pan_left_to_right", "zoom_out", "pan_right_to_left"]
     palette_queries = chapter.visual_palette or ["historical scene", "archival texture"]
+    modes = ["atmospheric_plate", "topo_map", "instrument", "dossier"]
+    speakers = ["narrator", "character", "radio"]
 
     for idx, beat in enumerate(chapter.narrative_beats):
         raw_text = f"In {chapter.title}, {beat.rstrip('.')}."
         spoken = normalize_for_tts(raw_text)
         query = f"{palette_queries[idx % len(palette_queries)]} {chapter.title}".strip()
         motion = motions[idx % len(motions)]
+        v_mode = modes[idx % len(modes)]
+        v_params: Dict[str, Any] = {"atmosphere": "svema"}
+        if v_mode == "instrument":
+            v_params["subtype"] = "radio_transceiver" if idx % 2 == 0 else "barograph"
+        elif v_mode == "dossier":
+            v_params["subtype"] = "hatch"
         sentences.append(
             ScriptSentence(
                 sentence_index=idx,
@@ -189,6 +283,10 @@ def draft_mock_chapter_script(
                 visual_query=sanitize_visual_query(query),
                 motion_type=motion,
                 pause_after_seconds=0.4,
+                speaker=speakers[idx % len(speakers)],
+                visual_mode=v_mode,
+                scene_group=f"ch{chapter.chapter_index:02d}_mock_grp_{idx // 2}",
+                visual_params=v_params,
             )
         )
 
@@ -202,6 +300,10 @@ def draft_mock_chapter_script(
                 visual_query=f"{chapter.title} historical archive",
                 motion_type="zoom_out",
                 pause_after_seconds=0.5,
+                speaker="narrator",
+                visual_mode="atmospheric_plate",
+                scene_group=f"ch{chapter.chapter_index:02d}_mock_grp_0",
+                visual_params={"atmosphere": "svema"},
             )
         )
 
@@ -319,6 +421,19 @@ def draft_chapter_script(
         # Pause after seconds
         pause = float(item.get("pause_after_seconds", settings.tts_pause_seconds))
 
+        # Preserve speaker registers & visual direction fields from LLM output
+        speaker = normalize_speaker(item.get("speaker", "narrator"))
+
+        raw_mode = item.get("visual_mode")
+        visual_mode = (
+            str(raw_mode).strip().lower()
+            if raw_mode and str(raw_mode).strip().lower() in ("atmospheric_plate", "topo_map", "instrument", "dossier")
+            else None
+        )
+        scene_group = str(item.get("scene_group")).strip() if item.get("scene_group") else None
+        raw_params = item.get("visual_params")
+        visual_params = raw_params if isinstance(raw_params, dict) else None
+
         sentence_obj = ScriptSentence(
             sentence_index=len(processed_sentences),
             raw_text=raw_text,
@@ -326,6 +441,10 @@ def draft_chapter_script(
             visual_query=visual_q,
             motion_type=motion,
             pause_after_seconds=pause,
+            speaker=speaker,
+            visual_mode=visual_mode,
+            scene_group=scene_group,
+            visual_params=visual_params,
         )
         processed_sentences.append(sentence_obj)
 

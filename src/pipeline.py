@@ -24,6 +24,7 @@ if str(_repo_root) not in sys.path:
 from src.aligner import (
     ChapterAlignment,
     align_chapter,
+    generate_ass,
     generate_srt,
     save_alignment,
 )
@@ -41,6 +42,7 @@ from src.utils import (
     sanitize_filename,
 )
 from src.video_engine import VideoEngine
+from src.visual_director import VisualDirector
 from src.voice_engine import ChapterAudioManifest, VoiceEngine
 
 logging.basicConfig(
@@ -62,16 +64,17 @@ class VideoPipeline:
         mock_tts: bool = False,
         mock_llm: bool = False,
         allow_network_assets: bool = True,
-        burn_subtitles: bool = False,
+        burn_subtitles: Optional[bool] = None,
     ):
         self.settings = settings or load_settings()
         self.mock_tts = mock_tts
         self.mock_llm = mock_llm
         self.allow_network_assets = allow_network_assets
-        self.burn_subtitles = burn_subtitles
+        self.burn_subtitles = burn_subtitles if burn_subtitles is not None else self.settings.burn_subtitles
 
         self.voice_engine = VoiceEngine(settings=self.settings, mock=mock_tts)
         self.asset_harvester = AssetHarvester(settings=self.settings)
+        self.visual_director = VisualDirector(settings=self.settings)
         self.video_engine = VideoEngine(
             fps=self.settings.default_fps,
             target_resolution=self.settings.default_resolution,
@@ -87,6 +90,7 @@ class VideoPipeline:
         resume_from: Optional[str] = None,
         dry_run: bool = False,
         bgm_dir: Optional[Path] = None,
+        chapter_index: Optional[int] = None,
     ) -> Dict[str, Path]:
         """Runs the complete narrative video generation pipeline.
 
@@ -128,6 +132,7 @@ class VideoPipeline:
             with open(plan_file, "r", encoding="utf-8") as f:
                 plan_data = json.load(f)
             project_plan = ProjectPlan(**plan_data)
+            topic = topic or project_plan.topic
         else:
             project_plan = generate_project_plan(
                 topic=topic,
@@ -151,7 +156,11 @@ class VideoPipeline:
         chapter_scripts: List[ChapterScript] = []
         prior_summary = ""
 
-        for ch in project_plan.chapters:
+        target_chapters = [
+            c for c in project_plan.chapters
+            if chapter_index is None or c.chapter_index == chapter_index
+        ]
+        for ch in target_chapters:
             ch_scaffolding = create_chapter_scaffolding(ch.chapter_index, chapters_dir)
             script_path = ch_scaffolding["chapter_dir"] / "chapter_script.json"
 
@@ -211,19 +220,40 @@ class VideoPipeline:
                     a_data = json.load(f)
                 audio_manifest = ChapterAudioManifest(**a_data)
             else:
+                ch_plan = next(
+                    (c for c in project_plan.chapters if c.chapter_index == script.chapter_index),
+                    None,
+                )
+                sound_design = None
+                if ch_plan and (ch_plan.ambient_bed or ch_plan.foley_cues):
+                    from src.sound_library import AmbientBedConfig, ChapterSoundDesign, FoleyCue
+
+                    amb_cfg = (
+                        AmbientBedConfig(**ch_plan.ambient_bed)
+                        if ch_plan.ambient_bed
+                        else None
+                    )
+                    cues = [FoleyCue(**f) for f in ch_plan.foley_cues]
+                    sound_design = ChapterSoundDesign(
+                        chapter_index=script.chapter_index,
+                        ambient_bed=amb_cfg,
+                        foley_cues=cues,
+                    )
+
                 audio_manifest = self.voice_engine.synthesize_chapter(
                     chapter_script=script,
                     output_dir=audio_dir,
+                    sound_design=sound_design,
                 )
             audio_manifests.append(audio_manifest)
 
         # -------------------------------------------------------------
-        # STAGE 4: Multi-Source Asset Harvesting
+        # STAGE 4: Hybrid Evidence Desk & Atmospheric Plates
         # -------------------------------------------------------------
-        logger.info("[Stage 4/6] Harvesting Visual Assets (Pexels/Pixabay/Commons/AI)...")
+        logger.info("[Stage 4/6] Producing Hybrid Evidence Desk & Svema 1994 Plates...")
         asset_manifests: List[ChapterAssetManifest] = []
 
-        for script in chapter_scripts:
+        for script, audio_man in zip(chapter_scripts, audio_manifests):
             ch_scaffolding = create_chapter_scaffolding(script.chapter_index, chapters_dir)
             assets_dir = ch_scaffolding["assets_dir"]
             manifest_json = assets_dir / "assets_manifest.json"
@@ -239,10 +269,11 @@ class VideoPipeline:
                     m_data = json.load(f)
                 asset_manifest = ChapterAssetManifest(**m_data)
             else:
-                asset_manifest = self.asset_harvester.harvest_chapter(
+                asset_manifest = self.visual_director.produce_chapter_visuals(
                     project_id=proj_id,
                     chapter_script=script,
                     output_dir=assets_dir,
+                    audio_manifest=audio_man,
                     visual_style=project_plan.visual_style_anchor,
                     allow_network=self.allow_network_assets,
                 )
@@ -259,12 +290,16 @@ class VideoPipeline:
             ch_dir = ch_scaffolding["chapter_dir"]
             alignment_json = ch_dir / "alignment.json"
             srt_path = ch_dir / f"chapter_{script.chapter_index:02d}.srt"
+            ass_path = ch_dir / f"chapter_{script.chapter_index:02d}.ass"
 
             # Create asset lookup map
             asset_map = {
                 a.sentence_index: {
                     "asset_path": a.asset_path,
                     "asset_type": a.asset_type,
+                    "scene_group": a.scene_group,
+                    "visual_mode": a.visual_mode,
+                    "atmosphere": a.atmosphere,
                 }
                 for a in asset_man.assets
             }
@@ -274,9 +309,21 @@ class VideoPipeline:
                 chapter_script=script,
                 audio_manifest=audio_man,
                 asset_map=asset_map,
+                use_whisper=self.settings.use_whisper,
             )
             save_alignment(alignment, alignment_json)
-            generate_srt(alignment, srt_path)
+            generate_srt(alignment, srt_path, use_raw_text=True)
+            generate_ass(
+                alignment=alignment,
+                output_path=ass_path,
+                style_preset=self.settings.subtitle_style,
+                chunk_words_count=self.settings.subtitle_chunk_words,
+                font_name=self.settings.subtitle_font_name,
+                font_size=self.settings.subtitle_font_size,
+                highlight_colour=self.settings.subtitle_highlight_color,
+                primary_colour=self.settings.subtitle_primary_color,
+                margin_v=self.settings.subtitle_margin_v,
+            )
             chapter_alignments.append(alignment)
 
         # -------------------------------------------------------------
@@ -291,6 +338,7 @@ class VideoPipeline:
             render_dir = ch_scaffolding["render_dir"]
             ch_mp4 = render_dir / f"chapter_{align.chapter_index:02d}.mp4"
             ch_srt = ch_scaffolding["chapter_dir"] / f"chapter_{align.chapter_index:02d}.srt"
+            ch_ass = ch_scaffolding["chapter_dir"] / f"chapter_{align.chapter_index:02d}.ass"
 
             if ch_mp4.exists() and resume_stage == "render":
                 logger.info("Resuming: Existing render found for Chapter %d", align.chapter_index)
@@ -299,6 +347,7 @@ class VideoPipeline:
                     alignment=align,
                     output_chapter_mp4=ch_mp4,
                     bgm_dir=bgm_search_dir,
+                    subtitles_path=ch_ass if self.burn_subtitles else ch_srt,
                     srt_path=ch_srt,
                     burn_subtitles=self.burn_subtitles,
                 )
@@ -306,10 +355,14 @@ class VideoPipeline:
 
         # Final Master Concatenation
         master_mp4 = renders_dir / f"{proj_id}_master.mp4"
-        self.video_engine.concatenate_chapters(
-            chapter_mp4_paths=chapter_mp4s,
-            output_master_mp4=master_mp4,
-        )
+        if len(chapter_mp4s) == 1:
+            import shutil
+            shutil.copyfile(chapter_mp4s[0], master_mp4)
+        elif chapter_mp4s:
+            self.video_engine.concatenate_chapters(
+                chapter_mp4_paths=chapter_mp4s,
+                output_master_mp4=master_mp4,
+            )
 
         logger.info("=" * 65)
         logger.info("PIPELINE COMPLETED SUCCESSFULLY!")
@@ -328,7 +381,7 @@ def main():
     parser = argparse.ArgumentParser(
         description="Autonomous Long-Narrative AI Video Generation Engine"
     )
-    parser.add_argument("--topic", type=str, required=True, help="Documentary or narrative topic")
+    parser.add_argument("--topic", type=str, default="", help="Documentary or narrative topic (optional if resuming)")
     parser.add_argument(
         "--duration", type=int, default=8, help="Target video duration in minutes (default: 8)"
     )
@@ -371,6 +424,7 @@ def main():
     parser.add_argument(
         "--burn-subtitles",
         action="store_true",
+        default=None,
         help="Burn subtitles directly into video frames instead of soft subtitle tracks",
     )
     parser.add_argument(
@@ -378,6 +432,13 @@ def main():
         type=Path,
         default=Path("assets/bgm"),
         help="Directory containing royalty-free background music tracks",
+    )
+
+    parser.add_argument(
+        "--chapter",
+        type=int,
+        default=None,
+        help="Target a single specific chapter index to render (e.g. 1)",
     )
 
     args = parser.parse_args()
@@ -399,6 +460,7 @@ def main():
             resume_from=args.resume_from,
             dry_run=args.dry_run,
             bgm_dir=args.bgm_dir,
+            chapter_index=args.chapter,
         )
     except Exception as exc:
         logger.error("Pipeline execution failed: %s", exc, exc_info=True)

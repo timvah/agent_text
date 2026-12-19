@@ -34,19 +34,42 @@ class AppSettings(BaseSettings):
         alias="REF_VOICE_TRANSCRIPT_PATH",
     )
     tts_fade_ms: int = 10
-    tts_pause_seconds: float = 0.4
+    tts_pause_seconds: float = 0.55
+    tts_tempo: float = 0.93
     target_lufs: float = -14.0
 
-    # Asset Harvester
+    # Asset Harvester & Visual Direction
     pexels_api_key: str = Field(default="", alias="PEXELS_API_KEY")
     pixabay_api_key: str = Field(default="", alias="PIXABAY_API_KEY")
-    ai_image_provider: str = "pollinations"
+    hf_token: str = Field(default="", alias="HF_TOKEN")
+    ai_image_provider: str = "flux"
+    use_stock_apis: bool = False
+    visual_preset: str = "svema_1994"
 
     # Pipeline Paths & Output
     output_dir: Path = Field(default=Path("data/projects"), alias="OUTPUT_DIR")
     cache_dir: Path = Field(default=Path("data/cache"), alias="CACHE_DIR")
-    default_fps: int = 30
+    default_fps: int = 24
     default_resolution: Tuple[int, int] = (1920, 1080)
+
+    # Sound Library & Secondary Audio Configuration
+    sfx_dir: Path = Field(default=Path("assets/sfx"), alias="SFX_DIR")
+    ambient_volume_db: float = -24.0
+    ambient_ducking_depth_db: float = -6.0
+    enable_sfx: bool = True
+
+    # Subtitle Styling & Documentary Presentation
+    subtitle_style: str = "documentary_svema"
+    subtitle_font_name: str = "Noto Sans"
+    subtitle_font_size: int = 34
+    subtitle_chunk_words: int = 4
+    subtitle_highlight_color: str = "&H00F2F5EE&"  # Subtle crisp ivory
+    subtitle_primary_color: str = "&H00D8DDD4&"    # Muted archival parchment-white
+    subtitle_outline_color: str = "&H00121412&"
+    subtitle_back_color: str = "&HA0000000&"
+    subtitle_margin_v: int = 52
+    burn_subtitles: bool = False
+    use_whisper: bool = False
 
 
 def load_settings(config_file: Optional[Path | str] = None) -> AppSettings:
@@ -76,6 +99,7 @@ def load_settings(config_file: Optional[Path | str] = None) -> AppSettings:
         ("pexels_api_key", "PEXELS_API_KEY"),
         ("pixabay_api_key", "PIXABAY_API_KEY"),
         ("output_dir", "OUTPUT_DIR"),
+        ("sfx_dir", "SFX_DIR"),
     ]:
         val = os.getenv(env_var)
         if val is not None:

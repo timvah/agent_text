@@ -38,6 +38,12 @@ class ChapterPlan(BaseModel):
     voice_tone: str = Field(
         default="documentary, deliberate", description="Voice direction for synthesis"
     )
+    ambient_bed: Optional[Dict[str, Any]] = Field(
+        default=None, description="Ambient bed configuration (track, volume_db, ducking_depth_db)"
+    )
+    foley_cues: List[Dict[str, Any]] = Field(
+        default_factory=list, description="Foley punctuation cues for inter-sentence pauses"
+    )
 
     @field_validator("chapter_index")
     @classmethod
@@ -76,13 +82,13 @@ class ProjectPlan(BaseModel):
 
 
 def calculate_chapter_count(duration_minutes: int) -> int:
-    """Calculates dynamically target chapter count for a video duration.
-    
-    Rule from specification: max(3, round(duration_min / 2.0)).
-    For a 12-minute video: 6 chapters.
-    For an 8-minute video: 4 chapters.
-    For short videos (<=4 min): minimum 3 chapters.
+    """Calculates dynamic target chapter count for a video duration.
+
+    - Long-form 60-minute standard (>= 20 min): ~7.5 minutes per chapter (60m -> 8 chapters).
+    - Short-form projects (< 20 min): ~2-3 minutes per chapter (8m -> 4, 12m -> 6), minimum 3.
     """
+    if duration_minutes >= 20:
+        return max(4, round(duration_minutes / 7.5))
     return max(3, round(duration_minutes / 2.0))
 
 

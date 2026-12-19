@@ -3,6 +3,8 @@ __pycache__/
 *$py.class
 .pytest_cache/
 .env
+.venv
+.venv/
 data/projects/
 data/cache/
 *.log

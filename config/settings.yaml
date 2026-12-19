@@ -3,21 +3,44 @@ deepseek_api_key: ""
 deepseek_base_url: "https://api.deepseek.com/v1"
 deepseek_model: "deepseek-chat"
 
-# Voice Engine Configuration (Local Qwen-TTS via Gradio)
+# Voice Engine Configuration (Local Qwen-TTS via Gradio or FastAPI)
 qwen_tts_gradio_url: "http://127.0.0.1:7860/"
 ref_voice_audio_path: "config/reference_voice.wav"
 ref_voice_transcript_path: "config/reference_voice.txt"
 tts_fade_ms: 10
-tts_pause_seconds: 0.4
+tts_pause_seconds: 0.55
+tts_tempo: 0.93
 target_lufs: -14.0
 
-# Asset Harvester Configuration
+# Asset Harvester & Visual Direction Configuration
 pexels_api_key: ""
 pixabay_api_key: ""
-ai_image_provider: "pollinations"  # Options: "none", "pollinations", "comfyui"
+use_stock_apis: false
+ai_image_provider: "flux"  # Options: "none", "flux", "comfyui"
+visual_preset: "svema_1994"
 
 # Pipeline Paths & Defaults
 output_dir: "data/projects"
 cache_dir: "data/cache"
-default_fps: 30
+default_fps: 24
 default_resolution: [1920, 1080]
+
+# Sound Library & Secondary Audio Configuration
+sfx_dir: "assets/sfx"
+ambient_volume_db: -24.0
+ambient_ducking_depth_db: -6.0
+enable_sfx: true
+
+# Subtitle Styling & Documentary Presentation (ASS/SRT)
+subtitle_style: "documentary_svema"
+subtitle_font_name: "Noto Sans"
+subtitle_font_size: 48
+subtitle_chunk_words: 4
+subtitle_highlight_color: "&H0064D2FF&"
+subtitle_primary_color: "&H40B8BEB4&"
+subtitle_outline_color: "&H00121412&"
+subtitle_back_color: "&HB4000000&"
+subtitle_margin_v: 68
+burn_subtitles: true
+use_whisper: false
+

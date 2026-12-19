@@ -1,0 +1,505 @@
+{
+  "version": "1.0.0",
+  "generated_at": "2026-12-08T07:37:35.366994+00:00",
+  "sfx_root": "/home/timur/projects/agent_text/assets/sfx",
+  "samples": {
+    "transition/tape_rewind_burst.wav": {
+      "sample_id": "transition/tape_rewind_burst.wav",
+      "category": "transition",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/transition/tape_rewind_burst.wav",
+      "duration_seconds": 1.6,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -10.0,
+      "description": "High-speed Soviet cassette rewind burst with motor whine and tape flutter.",
+      "tags": [
+        "transition",
+        "rewind",
+        "tape",
+        "cassette",
+        "hook"
+      ],
+      "loopable": false
+    },
+    "transition/film_splice_pop.wav": {
+      "sample_id": "transition/film_splice_pop.wav",
+      "category": "transition",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/transition/film_splice_pop.wav",
+      "duration_seconds": 0.25,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -11.0,
+      "description": "Tight 35mm optical/magnetic splice transient.",
+      "tags": [
+        "transition",
+        "splice",
+        "film",
+        "cut",
+        "hook"
+      ],
+      "loopable": false
+    },
+    "transition/sub_riser_sweep.wav": {
+      "sample_id": "transition/sub_riser_sweep.wav",
+      "category": "transition",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/transition/sub_riser_sweep.wav",
+      "duration_seconds": 4.5,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -8.0,
+      "description": "Exponential 28 Hz to 95 Hz pressure swell and filtered tension riser.",
+      "tags": [
+        "transition",
+        "riser",
+        "sub",
+        "tension",
+        "hook"
+      ],
+      "loopable": false
+    },
+    "transition/crt_power_drop.wav": {
+      "sample_id": "transition/crt_power_drop.wav",
+      "category": "transition",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/transition/crt_power_drop.wav",
+      "duration_seconds": 0.65,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -9.0,
+      "description": "Descending CRT flyback whine with mechanical power switch clack.",
+      "tags": [
+        "transition",
+        "crt",
+        "power",
+        "blackout",
+        "hook"
+      ],
+      "loopable": false
+    },
+    "radio_fx/radio_squelch_burst.wav": {
+      "sample_id": "radio_fx/radio_squelch_burst.wav",
+      "category": "radio_fx",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/radio_fx/radio_squelch_burst.wav",
+      "duration_seconds": 0.35,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -10.0,
+      "description": "Tactical radio squelch closing burst tail.",
+      "tags": [
+        "radio",
+        "squelch",
+        "burst",
+        "ptt",
+        "noise"
+      ],
+      "loopable": false
+    },
+    "radio_fx/radio_static_loop.wav": {
+      "sample_id": "radio_fx/radio_static_loop.wav",
+      "category": "radio_fx",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/radio_fx/radio_static_loop.wav",
+      "duration_seconds": 10.0,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -22.0,
+      "description": "Atmospheric shortwave radio receiver noise with drifting heterodyne tone whistles.",
+      "tags": [
+        "radio",
+        "static",
+        "shortwave",
+        "ether",
+        "whistle",
+        "loop"
+      ],
+      "loopable": true
+    },
+    "ambient/sub_drone_50hz_hum.wav": {
+      "sample_id": "ambient/sub_drone_50hz_hum.wav",
+      "category": "ambient",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/ambient/sub_drone_50hz_hum.wav",
+      "duration_seconds": 12.0,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -24.0,
+      "description": "Low-frequency 50Hz mains power transformer hum & industrial grounding buzz.",
+      "tags": [
+        "50hz",
+        "hum",
+        "electricity",
+        "transformer",
+        "sub_bass",
+        "loop"
+      ],
+      "loopable": true
+    },
+    "ambient/freezing_wind_reeds_loop.wav": {
+      "sample_id": "ambient/freezing_wind_reeds_loop.wav",
+      "category": "ambient",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/ambient/freezing_wind_reeds_loop.wav",
+      "duration_seconds": 12.0,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -24.0,
+      "description": "Gusty freezing polar taiga wind whistling through dry reeds and sedge grass.",
+      "tags": [
+        "wind",
+        "taiga",
+        "reeds",
+        "cold",
+        "whistling",
+        "loop"
+      ],
+      "loopable": true
+    },
+    "ambient/sub_ice_creak_drone.wav": {
+      "sample_id": "ambient/sub_ice_creak_drone.wav",
+      "category": "ambient",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/ambient/sub_ice_creak_drone.wav",
+      "duration_seconds": 12.0,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -24.0,
+      "description": "Deep, ominous sub-ice groaning and thermal contraction stress of thick lake ice.",
+      "tags": [
+        "ice",
+        "creak",
+        "sub_bass",
+        "lake",
+        "winter",
+        "loop"
+      ],
+      "loopable": true
+    },
+    "ambient/night_highway_distant_rumble.wav": {
+      "sample_id": "ambient/night_highway_distant_rumble.wav",
+      "category": "ambient",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/ambient/night_highway_distant_rumble.wav",
+      "duration_seconds": 12.0,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -25.0,
+      "description": "Distant late-night asphalt highway rumble with intermittent Doppler vehicle wash.",
+      "tags": [
+        "highway",
+        "road",
+        "asphalt",
+        "rumble",
+        "distant",
+        "loop"
+      ],
+      "loopable": true
+    },
+    "ambient/arctic_blizzard_howl_loop.wav": {
+      "sample_id": "ambient/arctic_blizzard_howl_loop.wav",
+      "category": "ambient",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/ambient/arctic_blizzard_howl_loop.wav",
+      "duration_seconds": 12.0,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -23.0,
+      "description": "Heavy polar blizzard howling against double glass with fine quartz snow grit.",
+      "tags": [
+        "arctic",
+        "blizzard",
+        "howl",
+        "storm",
+        "polar",
+        "loop"
+      ],
+      "loopable": true
+    },
+    "ambient/swamp_autumn_rain_loop.wav": {
+      "sample_id": "ambient/swamp_autumn_rain_loop.wav",
+      "category": "ambient",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/ambient/swamp_autumn_rain_loop.wav",
+      "duration_seconds": 12.0,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -24.0,
+      "description": "Continuous monotonous rain falling on tar-paper barracks roof in autumn wetlands.",
+      "tags": [
+        "rain",
+        "swamp",
+        "wetlands",
+        "barracks",
+        "autumn",
+        "loop"
+      ],
+      "loopable": true
+    },
+    "ambient/soviet_archive_room_tone.wav": {
+      "sample_id": "ambient/soviet_archive_room_tone.wav",
+      "category": "ambient",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/ambient/soviet_archive_room_tone.wav",
+      "duration_seconds": 12.0,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -26.0,
+      "description": "Cold, dead concrete vault room tone with distant HVAC ventilation whisper.",
+      "tags": [
+        "room_tone",
+        "archive",
+        "vault",
+        "concrete",
+        "silent",
+        "loop"
+      ],
+      "loopable": true
+    },
+    "ambient/station_diesel_muffled_thump.wav": {
+      "sample_id": "ambient/station_diesel_muffled_thump.wav",
+      "category": "ambient",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/ambient/station_diesel_muffled_thump.wav",
+      "duration_seconds": 12.0,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -25.0,
+      "description": "1500 RPM diesel generator (DGA-12) muffled through thick pine timber wall.",
+      "tags": [
+        "diesel",
+        "generator",
+        "engine",
+        "muffled",
+        "station",
+        "loop"
+      ],
+      "loopable": true
+    },
+    "subterranean/hydro_impact_sub_pulse.wav": {
+      "sample_id": "subterranean/hydro_impact_sub_pulse.wav",
+      "category": "subterranean",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/subterranean/hydro_impact_sub_pulse.wav",
+      "duration_seconds": 3.2,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -8.0,
+      "description": "28 Hz sub-bass metallic impulse from deep borehole or flooded drainage shaft.",
+      "tags": [
+        "hydro",
+        "impact",
+        "sub_bass",
+        "28hz",
+        "borehole",
+        "pulse"
+      ],
+      "loopable": false
+    },
+    "subterranean/seismic_sub_rumble.wav": {
+      "sample_id": "subterranean/seismic_sub_rumble.wav",
+      "category": "subterranean",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/subterranean/seismic_sub_rumble.wav",
+      "duration_seconds": 4.5,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -9.0,
+      "description": "Low-frequency 16-45 Hz tectonic subterranean shudder and pressure swell.",
+      "tags": [
+        "seismic",
+        "rumble",
+        "tectonic",
+        "earthquake",
+        "infrasound"
+      ],
+      "loopable": false
+    },
+    "subterranean/deep_borehole_resonance.wav": {
+      "sample_id": "subterranean/deep_borehole_resonance.wav",
+      "category": "subterranean",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/subterranean/deep_borehole_resonance.wav",
+      "duration_seconds": 4.0,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -12.0,
+      "description": "Cavernous pipe acoustic resonance from 1000m exploratory borehole.",
+      "tags": [
+        "borehole",
+        "resonance",
+        "subterranean",
+        "pipe",
+        "cavern"
+      ],
+      "loopable": false
+    },
+    "foley/barograph_drum_clockwork_tick.wav": {
+      "sample_id": "foley/barograph_drum_clockwork_tick.wav",
+      "category": "foley",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/foley/barograph_drum_clockwork_tick.wav",
+      "duration_seconds": 1.0,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -13.0,
+      "description": "Dry mechanical escapement tick of M-22 barograph clockwork drum.",
+      "tags": [
+        "barograph",
+        "clockwork",
+        "tick",
+        "instrument",
+        "time"
+      ],
+      "loopable": false
+    },
+    "foley/heavy_parka_frost_crunch.wav": {
+      "sample_id": "foley/heavy_parka_frost_crunch.wav",
+      "category": "foley",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/foley/heavy_parka_frost_crunch.wav",
+      "duration_seconds": 1.2,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -14.0,
+      "description": "Frozen canvas polar parka swish and micro-crystal frost crunch.",
+      "tags": [
+        "parka",
+        "canvas",
+        "frost",
+        "crunch",
+        "movement"
+      ],
+      "loopable": false
+    },
+    "foley/geiger_click_cluster.wav": {
+      "sample_id": "foley/geiger_click_cluster.wav",
+      "category": "foley",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/foley/geiger_click_cluster.wav",
+      "duration_seconds": 1.5,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -10.0,
+      "description": "Radioactive ionization click cluster from RRP / DP-5V radiometer.",
+      "tags": [
+        "geiger",
+        "radiation",
+        "clicks",
+        "meter",
+        "danger"
+      ],
+      "loopable": false
+    },
+    "foley/ice_cracking_under_boot.wav": {
+      "sample_id": "foley/ice_cracking_under_boot.wav",
+      "category": "foley",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/foley/ice_cracking_under_boot.wav",
+      "duration_seconds": 1.4,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -11.0,
+      "description": "Brittle surface ice fracture under boot with dispersive acoustic crack propagation.",
+      "tags": [
+        "ice",
+        "crack",
+        "boot",
+        "footstep",
+        "frost"
+      ],
+      "loopable": false
+    },
+    "foley/paper_document_turn.wav": {
+      "sample_id": "foley/paper_document_turn.wav",
+      "category": "foley",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/foley/paper_document_turn.wav",
+      "duration_seconds": 0.85,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -13.0,
+      "description": "Crisp rustling of thick GOST archival paper document in quiet chamber.",
+      "tags": [
+        "paper",
+        "document",
+        "turn",
+        "archive",
+        "page"
+      ],
+      "loopable": false
+    },
+    "foley/cassette_recorder_click.wav": {
+      "sample_id": "foley/cassette_recorder_click.wav",
+      "category": "foley",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/foley/cassette_recorder_click.wav",
+      "duration_seconds": 0.45,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -12.0,
+      "description": "Mechanical clunk of 'Legenda-404' cassette recorder 'Record' key latch.",
+      "tags": [
+        "cassette",
+        "recorder",
+        "click",
+        "legenda",
+        "button"
+      ],
+      "loopable": false
+    },
+    "foley/morse_code_faint_cw.wav": {
+      "sample_id": "foley/morse_code_faint_cw.wav",
+      "category": "foley",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/foley/morse_code_faint_cw.wav",
+      "duration_seconds": 2.5,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -14.0,
+      "description": "Faint CW Morse code telemetry beeps through shortwave ether ('СЕВЕР': ... . ...- . .-.).",
+      "tags": [
+        "morse",
+        "cw",
+        "radio",
+        "telemetry",
+        "beeps"
+      ],
+      "loopable": false
+    },
+    "foley/metal_door_heavy_latch.wav": {
+      "sample_id": "foley/metal_door_heavy_latch.wav",
+      "category": "foley",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/foley/metal_door_heavy_latch.wav",
+      "duration_seconds": 1.8,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -11.0,
+      "description": "Heavy airtight blast shelter hatch slam & steel latch lock.",
+      "tags": [
+        "door",
+        "metal",
+        "latch",
+        "slam",
+        "bunker",
+        "shelter"
+      ],
+      "loopable": false
+    },
+    "foley/radio_tangent_click.wav": {
+      "sample_id": "foley/radio_tangent_click.wav",
+      "category": "foley",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/foley/radio_tangent_click.wav",
+      "duration_seconds": 0.35,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -10.0,
+      "description": "Angara-1 radio tangent PTT mic click & squelch burst.",
+      "tags": [
+        "radio",
+        "tangent",
+        "click",
+        "ptt",
+        "squelch",
+        "angara"
+      ],
+      "loopable": false
+    },
+    "foley/creak_floorboard_heavy.wav": {
+      "sample_id": "foley/creak_floorboard_heavy.wav",
+      "category": "foley",
+      "file_path": "/home/timur/projects/agent_text/assets/sfx/foley/creak_floorboard_heavy.wav",
+      "duration_seconds": 1.2,
+      "sample_rate": 48000,
+      "channels": 2,
+      "base_volume_db": -12.0,
+      "description": "Heavy Siberian larch floorboard creak over inspection hatch (stick-slip friction).",
+      "tags": [
+        "creak",
+        "wood",
+        "floorboard",
+        "footstep",
+        "hatch"
+      ],
+      "loopable": false
+    }
+  }
+}
